@@ -22,8 +22,12 @@ services:
     logging:
       driver: json-file
     depends_on:
-      - vpn-db
-      - wireguard
+      vpn-db:
+        condition: service_healthy
+      wireguard:
+        condition: service_healthy
+      wireguard-control:
+        condition: service_healthy
     env_file:
       - .env
 
@@ -39,6 +43,12 @@ services:
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   wireguard:
     image: ${WIREGUARD_IMAGE}
@@ -72,12 +82,21 @@ services:
     volumes:
       - wireguard-config-volume:/config
       - ./wireguard/custom-cont-init.d:/custom-cont-init.d:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "wg show wg0 > /dev/null 2>&1" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   wireguard-control:
     build: ./wireguard-control
     network_mode: service:wireguard
     container_name: wireguard-control
     restart: unless-stopped
+    depends_on:
+      wireguard:
+        condition: service_healthy
     volumes:
       - wireguard-config-volume:/config
     cap_drop:
@@ -88,6 +107,12 @@ services:
       - no-new-privileges:true
     environment:
       - WIREGUARD_CONTROL_TOKEN=${WIREGUARD_CONTROL_TOKEN}
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 51821), 3).close()" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
   vpn-router:
     build: ./vpn-router
@@ -104,7 +129,8 @@ services:
     tmpfs:
       - /tmp
     depends_on:
-      - wireguard
+      wireguard:
+        condition: service_healthy
     env_file:
       - .env
 
