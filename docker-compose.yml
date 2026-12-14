@@ -6,7 +6,7 @@ services:
       - vpndb-network
       - vpn-wireguard-network
     ports:
-      - "6040:6040"
+      - "${SERVER_PORT}:${SERVER_PORT}"
     container_name: vpn-service
     restart: unless-stopped
     read_only: true
